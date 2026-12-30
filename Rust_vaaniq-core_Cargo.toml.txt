@@ -1,0 +1,22 @@
+[package]
+name = "vaaniq-core"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.82"
+description = "Memory-efficient intent parsing and tool-call validation for Vaaniq iOS"
+license = "MIT"
+
+[lib]
+name = "vaaniq_core"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "z"      # optimise for size
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
