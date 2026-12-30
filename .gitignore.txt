@@ -1,0 +1,34 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcworkspace/xcuserdata/
+*.ipa
+*.dSYM.zip
+
+# Swift Package Manager
+.build/
+Packages/VaaniqKit/.build/
+# TODO before public release: pin llama.cpp revision and commit
+# Package.resolved + Cargo.lock (not yet committed — see SECURITY.md).
+
+# Rust
+Rust/vaaniq-core/target/
+Rust/build/
+
+# Model weights — downloaded on first launch, never committed
+*.gguf
+*.bin
+
+# Secrets — never commit
+.env
+*.p8
+*.p12
+*.mobileprovision
+GoogleService-Info.plist
+secrets/
+
+# macOS / editors
+.DS_Store
+.swiftlint-cache/
