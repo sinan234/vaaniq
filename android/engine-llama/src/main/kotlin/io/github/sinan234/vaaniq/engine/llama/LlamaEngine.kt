@@ -28,9 +28,15 @@ public class LlamaEngine {
         emit(out)
     }.flowOn(Dispatchers.Default)
 
-    public fun cancel() { cancelled = true; if (handle != 0L) nativeCancel(handle) }
+    public fun cancel() {
+        cancelled = true
+        if (handle != 0L) { nativeCancel(handle) }
+    }
 
-    public fun close() { if (handle != 0L) nativeFree(handle); handle = 0L }
+    public fun close() {
+        if (handle != 0L) { nativeFree(handle) }
+        handle = 0L
+    }
 
     private external fun nativeLoad(path: String): Long
     private external fun nativeGenerate(handle: Long, prompt: String, maxTokens: Int): String
@@ -39,7 +45,6 @@ public class LlamaEngine {
 
     public companion object {
         private const val DEFAULT_MAX_TOKENS: Int = 256
-
         private val libraryLoaded: Boolean = try {
             System.loadLibrary("vaaniq_llama")
             true

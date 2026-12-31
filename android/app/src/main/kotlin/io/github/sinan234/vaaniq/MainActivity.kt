@@ -191,7 +191,14 @@ private class VaaniqController(
         val o = try { JSONObject(json) } catch (e: JSONException) { Log.w("Vaaniq", "Non-JSON action output", e); return false }
         val reply = o.optString("reply")
         return when (o.optString("action")) {
-            "open_url" -> { if (openHttps(context, o.optString("url"))) say(reply.ifBlank { "Opening." }) else say("Blocked unsafe link."); true }
+            "open_url" -> {
+                if (openHttps(context, o.optString("url"))) {
+                    say(reply.ifBlank { "Opening." })
+                } else {
+                    say("Blocked unsafe link.")
+                }
+                true
+            }
             "speak" -> { say(o.optString("text").ifBlank { reply }); true }
             "remember" -> { data.remember(o.optString("fact")); say(reply.ifBlank { "Remembered." }); true }
             "recall" -> {
@@ -256,7 +263,8 @@ private class VaaniqController(
     }
 
     fun submit(text: String) {
-        val clean = text.trim(); if (clean.isEmpty() || ui.busy.value) return
+        val clean = text.trim()
+        if (clean.isEmpty() || ui.busy.value) { return }
         messages.add(Msg(clean, true)); ui.input.value = ""; ui.busy.value = true
         scope.launch {
             try {

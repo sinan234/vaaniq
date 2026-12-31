@@ -48,7 +48,11 @@ public class ModelManager(context: Context) {
         val digest = MessageDigest.getInstance("SHA-256")
         modelFile.inputStream().use { input ->
             val buf = ByteArray(BUFFER_SIZE)
-            while (true) { val n = input.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) { break }
+                digest.update(buf, 0, n)
+            }
         }
         digest.digest().joinToString("") { "%02x".format(java.util.Locale.US, it) } == ModelCatalog.SHA_05B
     }
@@ -79,7 +83,8 @@ public class ModelManager(context: Context) {
                 staging.outputStream().use { out ->
                     val buf = ByteArray(BUFFER_SIZE)
                     while (true) {
-                        val n = input.read(buf); if (n < 0) break
+                        val n = input.read(buf)
+                        if (n < 0) { break }
                         done += n
                         check(done <= ModelCatalog.BYTES_05B) { "model larger than pinned size" }
                         digest.update(buf, 0, n); out.write(buf, 0, n)
@@ -123,10 +128,12 @@ public class SttEngine(private val context: Context) {
                         val ok = support.installedOnDeviceLanguages.any {
                             it.equals(language, true) || it.startsWith(language.substringBefore('-'), true)
                         }
-                        recognizer.destroy(); if (cont.isActive) cont.resume(ok)
+                        recognizer.destroy()
+                        if (cont.isActive) { cont.resume(ok) }
                     }
                     override fun onError(error: Int) {
-                        recognizer.destroy(); if (cont.isActive) cont.resume(false)
+                        recognizer.destroy()
+                        if (cont.isActive) { cont.resume(false) }
                     }
                 },
             )
