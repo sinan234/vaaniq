@@ -28,7 +28,7 @@ jobs:
       - name: Detekt + lint + unit tests + assembleDebug (zero warnings)
         run: gradle detekt lint testDebugUnitTest :app:assembleDebug :app:assembleRelease --stacktrace
       - name: Upload debug APK artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa03 # v4
+        uses: actions/upload-artifact@v4
         with: { name: vaaniq-android-debug-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
       - name: Rust fmt/clippy/test/audit (core + uniffi)
         working-directory: Rust
