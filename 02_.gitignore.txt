@@ -1,0 +1,49 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcworkspace/xcuserdata/
+*.ipa
+*.dSYM.zip
+
+# Swift Package Manager
+.build/
+Packages/VaaniqKit/.build/
+# TODO before public release: commit Package.resolved from
+# Vaaniq.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/ after the
+# first green CI build (llama.swift exact-pinned; Cargo.lock committed).
+
+# Rust
+Rust/vaaniq-core/target/
+Rust/build/
+
+# Model weights — downloaded on first launch, never committed
+*.gguf
+*.bin
+
+# Secrets — never commit
+.env
+*.p8
+*.p12
+*.mobileprovision
+GoogleService-Info.plist
+secrets/
+
+# macOS / editors
+.DS_Store
+.swiftlint-cache/
+
+# Android / Gradle
+android/.gradle/
+android/**/build/
+android/local.properties
+Rust/vaaniq-uniffi/target/
+*.jks
+*.keystore
+key.properties
+android/keystore.properties
+
+# Android generated native libs
+android/core-android/src/main/jniLibs/
+android/**/build/
