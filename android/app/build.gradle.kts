@@ -7,7 +7,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "io.github.sinan234.vaaniq"
-        minSdk = 29; targetSdk = 36; versionCode = 1; versionName = "0.1.0-alpha"
+        minSdk = 29; targetSdk = 36; versionCode = 2; versionName = "0.2.0-alpha"
     }
     buildTypes { release { ndk { abiFilters += "arm64-v8a" }; isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -20,6 +20,6 @@ dependencies {
     implementation(project(":feature-ui")); implementation(project(":core-domain")); implementation(project(":core-android"))
     implementation(project(":security-storage")); implementation(project(":engine-api")); implementation(project(":engine-llama"))
     implementation(platform(libs.compose.bom)); implementation(libs.compose.ui); implementation(libs.compose.material3)
-    implementation(libs.activity.compose); implementation(libs.hilt.android); ksp(libs.hilt.compiler)
+    implementation(libs.activity.compose); implementation(libs.coroutines.android); implementation(libs.hilt.android); ksp(libs.hilt.compiler)
     testImplementation(libs.junit)
 }

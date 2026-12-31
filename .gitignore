@@ -43,3 +43,7 @@ Rust/vaaniq-uniffi/target/
 *.keystore
 key.properties
 android/keystore.properties
+
+# Android generated native libs
+android/core-android/src/main/jniLibs/
+android/**/build/
