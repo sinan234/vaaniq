@@ -1,0 +1,7 @@
+# 16 KB page-size alignment for Android arm64 (Android 15+ devices;
+# lint Aligned16KB). Applies to cargo-ndk builds of libvaaniq_uniffi.so.
+[target.aarch64-linux-android]
+rustflags = [
+  "-C", "link-arg=-Wl,-z,max-page-size=16384",
+  "-C", "link-arg=-Wl,-z,common-page-size=16384",
+]
