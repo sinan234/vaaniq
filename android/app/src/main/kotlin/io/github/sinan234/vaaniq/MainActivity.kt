@@ -9,7 +9,7 @@ import io.github.sinan234.vaaniq.feature.ui.VaaniqHomeScreen
 import io.github.sinan234.vaaniq.feature.ui.VaaniqTheme
 
 @AndroidEntryPoint
-public class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
