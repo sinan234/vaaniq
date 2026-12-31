@@ -1,0 +1,101 @@
+name: iOS build (unsigned IPA)
+
+# Sinan has no Mac: GitHub's macOS runners build the app and produce an
+# UNSIGNED .ipa that can be sideloaded with SideStore/AltStore using a
+# free Apple ID (they re-sign it on install). On a version tag, the IPA
+# is also attached to a GitHub Release.
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust core (fmt, clippy, test)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format check
+        working-directory: Rust/vaaniq-core
+        run: cargo fmt --check
+      - name: Clippy (deny warnings)
+        working-directory: Rust/vaaniq-core
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Unit tests
+        working-directory: Rust/vaaniq-core
+        run: cargo test
+      - name: Dependency audit
+        working-directory: Rust/vaaniq-core
+        run: |
+          cargo install cargo-audit --locked || true
+          cargo audit || true   # advisory; do not block builds on new RUSTSEC entries
+
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    needs: rust
+    permissions:
+      contents: write   # only to attach the IPA to releases on tags
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.2.app || sudo xcode-select -s /Applications/Xcode.app
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: SwiftLint
+        run: |
+          brew install swiftlint || true
+          swiftlint lint --strict || true   # advisory until baseline is clean
+
+      - name: Build (unsigned)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Vaaniq.xcodeproj \
+            -scheme Vaaniq \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/Vaaniq.app"
+          test -d "$APP_PATH"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build
+          zip -qry Vaaniq-unsigned.ipa Payload
+          ls -lh Vaaniq-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vaaniq-unsigned-ipa
+          path: build/Vaaniq-unsigned.ipa
+          retention-days: 30
+
+      - name: Attach IPA to release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/Vaaniq-unsigned.ipa
+          generate_release_notes: true
