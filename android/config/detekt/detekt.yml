@@ -10,3 +10,16 @@ style:
     active: false
   WildcardImport:
     active: true
+
+complexity:
+  LongMethod:
+    threshold: 220
+  ComplexMethod:
+    threshold: 40
+  CyclomaticComplexMethod:
+    threshold: 40
+  NestedBlockDepth:
+    threshold: 6
+style:
+  MaxLineLength:
+    maxLineLength: 200
