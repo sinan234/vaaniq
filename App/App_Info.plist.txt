@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Vaaniq</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>dev.sinan.vaaniq</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>vaaniq</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Vaaniq listens to your voice command when you tap the microphone. Recognition is on-device only; your voice never leaves this iPhone.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Vaaniq turns your spoken command into text on this iPhone so it can act on it.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>Vaaniq creates calendar events you ask for by voice.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Vaaniq creates reminders you ask for by voice.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Vaaniq can require Face ID before sending email or opening your inbox, if you enable it in Settings.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Strict ATS: HTTPS only, TLS 1.2+ (1.3 negotiated), no exceptions.
+		     Certificate pinning for huggingface.co / gmail.googleapis.com is
+		     implemented at the URLSession layer if/when pin rotation is
+		     operationally supported; see SECURITY.md for the trade-off. -->
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSAllowsLocalNetworking</key>
+		<false/>
+	</dict>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+</dict>
+</plist>
