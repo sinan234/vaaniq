@@ -21,7 +21,7 @@ jobs:
         working-directory: Rust
         run: |
           rustup component add rustfmt clippy
-          cargo install cargo-audit --locked
+          cargo install cargo-audit --version 0.22.1 --locked
           for crate in vaaniq-core vaaniq-uniffi; do
             (cd $crate && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo audit)
           done
