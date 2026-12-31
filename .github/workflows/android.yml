@@ -19,7 +19,7 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" >/dev/null
           rustup target add aarch64-linux-android
-          cargo install cargo-ndk --locked
+          cargo install cargo-ndk --version 3.5.4 --locked
       - name: Build Rust UniFFI native lib (arm64)
         working-directory: Rust/vaaniq-uniffi
         run: |
