@@ -3,7 +3,6 @@ package io.github.sinan234.vaaniq
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.annotation.SuppressLint
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +14,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -197,7 +197,7 @@ public class TtsEngine(context: Context) {
 }
 
 public fun openHttps(context: Context, url: String): Boolean {
-    val uri = Uri.parse(url)
+    val uri = url.toUri()
     if (uri.scheme != "https" || uri.userInfo != null) return false
     return try {
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
