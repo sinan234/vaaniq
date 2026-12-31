@@ -24,7 +24,7 @@ public class LlamaEngine {
     public fun generate(prompt: String): Flow<String> = flow {
         cancelled = false
         check(handle != 0L) { "model not loaded" }
-        val out = nativeGenerate(handle, prompt, 256)
+        val out = nativeGenerate(handle, prompt, DEFAULT_MAX_TOKENS)
         emit(out)
     }.flowOn(Dispatchers.Default)
 
@@ -38,6 +38,8 @@ public class LlamaEngine {
     private external fun nativeFree(handle: Long)
 
     public companion object {
+        private const val DEFAULT_MAX_TOKENS: Int = 256
+
         private val libraryLoaded: Boolean = try {
             System.loadLibrary("vaaniq_llama")
             true

@@ -27,6 +27,8 @@ import java.security.NoSuchAlgorithmException
 import java.util.Locale
 import kotlin.coroutines.resume
 
+private const val BUFFER_SIZE: Int = 65536
+
 public object ModelCatalog {
     public const val URL_05B: String =
         "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
@@ -45,7 +47,7 @@ public class ModelManager(context: Context) {
         if (!isReady()) return@withContext false
         val digest = MessageDigest.getInstance("SHA-256")
         modelFile.inputStream().use { input ->
-            val buf = ByteArray(64 * 1024)
+            val buf = ByteArray(BUFFER_SIZE)
             while (true) { val n = input.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
         }
         digest.digest().joinToString("") { "%02x".format(java.util.Locale.US, it) } == ModelCatalog.SHA_05B
@@ -75,7 +77,7 @@ public class ModelManager(context: Context) {
             var done = 0L
             conn.inputStream.use { input ->
                 staging.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
+                    val buf = ByteArray(BUFFER_SIZE)
                     while (true) {
                         val n = input.read(buf); if (n < 0) break
                         done += n
