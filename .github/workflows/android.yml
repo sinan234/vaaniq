@@ -25,3 +25,10 @@ jobs:
           for crate in vaaniq-core vaaniq-uniffi; do
             (cd $crate && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo audit)
           done
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: vaaniq-android-apk
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
