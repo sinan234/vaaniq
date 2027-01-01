@@ -15,6 +15,7 @@ import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +37,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.security.NoSuchAlgorithmException
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
 private const val BUFFER_SIZE: Int = 65536
@@ -63,11 +66,11 @@ public object DownloadProgress {
         percent != lastPercent && (nowMs - lastAtMs >= 250L || percent >= 100)
 }
 
-@SuppressLint("UseKtx") public class ModelManager(context: Context) {
+public class ModelManager(context: Context) {
     private val dir = File(context.noBackupFilesDir, "models").apply { mkdirs() }
     private val prefs = context.getSharedPreferences("vaaniq-model", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow<ModelState>(initialState())
-    @Volatile private var downloading = false
+    private val downloading = AtomicBoolean(false)
     public val state: StateFlow<ModelState> = _state.asStateFlow()
     public val modelFile: File get() = File(dir, ModelCatalog.FILE_05B)
     private fun initialState(): ModelState = when {
@@ -76,7 +79,14 @@ public object DownloadProgress {
         else -> ModelState.NotDownloaded
     }
     public fun isReady(): Boolean = modelFile.exists() && modelFile.length() == ModelCatalog.BYTES_05B
-    public fun refresh() { if (_state.value !is ModelState.Downloading) _state.value = initialState() }
+    public fun refresh() {
+        // Never leave a wedged Downloading state behind a dead download.
+        if (_state.value is ModelState.Downloading && !downloading.get()) {
+            _state.value = initialState()
+        } else if (_state.value !is ModelState.Downloading) {
+            _state.value = initialState()
+        }
+    }
 
     public suspend fun verify(): Boolean = try { withContext(Dispatchers.IO) {
         if (!isReady()) { _state.value = initialState(); return@withContext false }
@@ -88,7 +98,7 @@ public object DownloadProgress {
         val digest = MessageDigest.getInstance("SHA-256")
         modelFile.inputStream().use { input ->
             val buf = ByteArray(BUFFER_SIZE)
-            while (true) { val n = input.read(buf); if (n < 0) break else digest.update(buf, 0, n) }
+            while (true) { val n = input.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
         }
         val ok = digest.digest().joinToString("") { "%02x".format(Locale.US, it) } == ModelCatalog.SHA_05B
         if (ok) {
@@ -108,8 +118,9 @@ public object DownloadProgress {
 
     public suspend fun download(onProgress: (Int) -> Unit = {}): Result<File> = withContext(Dispatchers.IO) {
         if (isReady() && verify()) return@withContext Result.success(modelFile)
-        if (downloading) return@withContext Result.failure(IllegalStateException("download already running"))
-        downloading = true
+        if (!downloading.compareAndSet(false, true)) {
+            return@withContext Result.failure(IllegalStateException("download already running"))
+        }
         val staging = File(dir, "model.part")
         if (staging.length() >= ModelCatalog.BYTES_05B) staging.delete()
         var resumeFrom = staging.length()
@@ -136,6 +147,7 @@ public object DownloadProgress {
                 java.io.FileOutputStream(staging, resumeFrom > 0L).use { out ->
                     val buf = ByteArray(BUFFER_SIZE)
                     while (true) {
+                        ensureActive() // cancellation exits promptly, finally resets state
                         val n = input.read(buf); if (n < 0) break
                         done += n; check(done <= ModelCatalog.BYTES_05B) { "model larger than pinned size" }
                         out.write(buf, 0, n)
@@ -155,7 +167,7 @@ public object DownloadProgress {
             val digest = MessageDigest.getInstance("SHA-256")
             staging.inputStream().use { input ->
                 val buf = ByteArray(BUFFER_SIZE)
-                while (true) { val n = input.read(buf); if (n < 0) break else digest.update(buf, 0, n) }
+                while (true) { val n = input.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
             }
             val sha = digest.digest().joinToString("") { "%02x".format(Locale.US, it) }
             check(sha == ModelCatalog.SHA_05B) { "model SHA-256 mismatch" }
@@ -163,13 +175,20 @@ public object DownloadProgress {
             check(staging.renameTo(modelFile)) { "model rename failed" }
             prefs.edit().putString("verified_sha", ModelCatalog.SHA_05B)
                 .putLong("verified_bytes", ModelCatalog.BYTES_05B).apply()
-            _state.value = ModelState.Ready; downloading = false; onProgress(100)
+            _state.value = ModelState.Ready; onProgress(100)
             Result.success(modelFile)
+        } catch (e: CancellationException) {
+            // Cancellation must not wedge the manager in Downloading with
+            // the flag stuck on: reset to a resumable paused state, rethrow.
+            _state.value = ModelState.Failed("Download paused. Tap Resume to continue.")
+            throw e
         } catch (e: IOException) { fail(e) } catch (e: IllegalStateException) { fail(e) }
         catch (e: NoSuchAlgorithmException) { fail(e) } catch (e: SecurityException) { fail(e) }
+        finally {
+            downloading.set(false)
+        }
     }
     private fun fail(e: Exception): Result<File> {
-        downloading = false
         if (e.message?.contains("SHA-256") == true || e.message?.contains("416") == true) File(dir, "model.part").delete()
         _state.value = ModelState.Failed("Download paused. Check connection and tap Resume.")
         return Result.failure(e)
@@ -207,10 +226,14 @@ public object SpeechErrors {
 
 public enum class PackState { INSTALLED, DOWNLOADABLE, UNSUPPORTED, UNAVAILABLE }
 
+/** Recognizer failure with its platform error code (RestartPolicy input). */
+public class SpeechFailure(public val code: Int, message: String) : IllegalStateException(message)
+
 /** STT fail-closed: API 33+ probed on-device support; older = unverified, refused (plan §18.1). */
 @SuppressLint("NewApi", "MissingPermission", "InlinedApi")
 public class SttEngine(private val context: Context) {
     private var downloadRecognizer: SpeechRecognizer? = null
+    private var lastPackPercent: Int = -1
     private var downloadJob: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -268,6 +291,7 @@ public class SttEngine(private val context: Context) {
     @Suppress("TooGenericExceptionCaught") // OEM services throw arbitrary runtime exceptions
     private fun startDownload(language: String, onStatus: (String) -> Unit) {
         downloadJob?.cancel()
+        lastPackPercent = -1
         downloadRecognizer?.destroy()
         downloadRecognizer = null
         val recognizer = try {
@@ -311,7 +335,12 @@ public class SttEngine(private val context: Context) {
                         override fun onProgress(completedPercent: Int) {
                             if (downloadRecognizer === recognizer) {
                                 val percent = completedPercent.coerceIn(0, 100)
-                                onStatus("Downloading English voice pack $percent%")
+                                // Decile steps only: per-percent callbacks
+                                // must not spam status/speech downstream.
+                                if (percent / 10 != lastPackPercent / 10 || percent == 100) {
+                                    lastPackPercent = percent
+                                    onStatus("Downloading English voice pack $percent%")
+                                }
                             }
                         }
                         override fun onSuccess() {
@@ -382,7 +411,8 @@ public class SttEngine(private val context: Context) {
     ): Result<String> = withContext(Dispatchers.Main) {
         if (!offlineAvailable(language)) {
             return@withContext Result.failure(
-                IllegalStateException(
+                SpeechFailure(
+                    SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
                     SpeechErrors.human(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, language),
                 ),
             )
@@ -400,7 +430,7 @@ public class SttEngine(private val context: Context) {
                     Log.w("Vaaniq", "Speech recognition error: $error")
                     recognizer.destroy()
                     if (cont.isActive) {
-                        cont.resume(Result.failure(IllegalStateException(SpeechErrors.human(error, language))))
+                        cont.resume(Result.failure(SpeechFailure(error, SpeechErrors.human(error, language))))
                     }
                 }
                 override fun onPartialResults(partial: Bundle?) {
@@ -427,16 +457,37 @@ public class SttEngine(private val context: Context) {
 
 public class TtsEngine(context: Context) {
     private var ready = false
+    private var onDone: (() -> Unit)? = null
     private val tts = TextToSpeech(context.applicationContext) { ready = it == TextToSpeech.SUCCESS }
 
-    public fun speak(text: String, language: String) {
-        if (!ready) return
+    init {
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+            override fun onDone(utteranceId: String?) { finish() }
+            @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+            override fun onError(utteranceId: String?) { finish() }
+            override fun onError(utteranceId: String?, errorCode: Int) { finish() }
+        })
+    }
+
+    private fun finish() {
+        val callback = onDone
+        onDone = null
+        callback?.invoke()
+    }
+
+    /** Speaks with an offline voice only; [onDone] fires exactly once. */
+    public fun speak(text: String, language: String, onDone: () -> Unit = {}) {
+        if (!ready) { onDone(); return }
         val locale = Locale.forLanguageTag(language)
         val offlineVoice: Voice? = tts.voices?.firstOrNull {
             it.locale.language == locale.language && !it.isNetworkConnectionRequired
-        } ?: return // fail-closed: never send private text to network voice
+        }
+        if (offlineVoice == null) { onDone(); return } // fail-closed: no network voice
         tts.voice = offlineVoice
-        tts.speak(text.take(1000), TextToSpeech.QUEUE_FLUSH, null, "vaaniq")
+        this.onDone = onDone
+        val result = tts.speak(text.take(1000), TextToSpeech.QUEUE_FLUSH, null, "vaaniq")
+        if (result != TextToSpeech.SUCCESS) finish()
     }
 
     public fun hasOfflineVoice(language: String): Boolean {
@@ -447,7 +498,7 @@ public class TtsEngine(context: Context) {
         } == true
     }
 
-    public fun stop() { tts.stop() }
+    public fun stop() { tts.stop(); finish() }
 }
 
 public fun openHttps(context: Context, url: String): Boolean {
@@ -456,7 +507,7 @@ public fun openHttps(context: Context, url: String): Boolean {
     return try {
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
-    } catch (e: ActivityNotFoundException) { Log.w("Vaaniq", "Gmail draft intent unavailable", e);
+    } catch (e: ActivityNotFoundException) {
         Log.w("Vaaniq", "No app can open link", e); false
     } catch (e: SecurityException) {
         Log.w("Vaaniq", "Link open blocked", e); false
@@ -470,7 +521,7 @@ public fun openGmail(context: Context): Boolean {
         return try {
             context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             true
-        } catch (e: ActivityNotFoundException) { Log.w("Vaaniq", "Gmail draft intent unavailable", e);
+        } catch (e: ActivityNotFoundException) {
             Log.w("Vaaniq", "Gmail launch failed", e); openHttps(context, "https://mail.google.com")
         } catch (e: SecurityException) {
             Log.w("Vaaniq", "Gmail launch blocked", e); false
@@ -487,7 +538,7 @@ public fun openGmailDraft(context: Context, to: String, subject: String, body: S
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     val gmail = Intent(intent).setPackage("com.google.android.gm")
-    return try { context.startActivity(gmail); true } catch (e: ActivityNotFoundException) { Log.w("Vaaniq", "Gmail draft intent unavailable", e);
+    return try { context.startActivity(gmail); true } catch (e: ActivityNotFoundException) {
         try { context.startActivity(intent); true } catch (e2: ActivityNotFoundException) {
             Log.w("Vaaniq", "No mail app for draft", e2); false
         } catch (e2: SecurityException) { Log.w("Vaaniq", "Draft blocked", e2); false }
