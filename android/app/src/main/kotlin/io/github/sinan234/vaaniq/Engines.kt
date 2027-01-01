@@ -88,7 +88,7 @@ public class ModelManager(context: Context) {
         val digest = MessageDigest.getInstance("SHA-256")
         modelFile.inputStream().use { input ->
             val buf = ByteArray(BUFFER_SIZE)
-            while (true) { val n = input.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
+            while (true) { val n = input.read(buf); if (n < 0) break else digest.update(buf, 0, n) }
         }
         val ok = digest.digest().joinToString("") { "%02x".format(Locale.US, it) } == ModelCatalog.SHA_05B
         if (ok) {
@@ -155,7 +155,7 @@ public class ModelManager(context: Context) {
             val digest = MessageDigest.getInstance("SHA-256")
             staging.inputStream().use { input ->
                 val buf = ByteArray(BUFFER_SIZE)
-                while (true) { val n = input.read(buf); if (n < 0) break; digest.update(buf, 0, n) }
+                while (true) { val n = input.read(buf); if (n < 0) break else digest.update(buf, 0, n) }
             }
             val sha = digest.digest().joinToString("") { "%02x".format(Locale.US, it) }
             check(sha == ModelCatalog.SHA_05B) { "model SHA-256 mismatch" }
@@ -456,7 +456,7 @@ public fun openHttps(context: Context, url: String): Boolean {
     return try {
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
-    } catch (e: ActivityNotFoundException) {
+    } catch (e: ActivityNotFoundException) { Log.w("Vaaniq", "Gmail draft intent unavailable", e);
         Log.w("Vaaniq", "No app can open link", e); false
     } catch (e: SecurityException) {
         Log.w("Vaaniq", "Link open blocked", e); false
@@ -470,7 +470,7 @@ public fun openGmail(context: Context): Boolean {
         return try {
             context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             true
-        } catch (e: ActivityNotFoundException) {
+        } catch (e: ActivityNotFoundException) { Log.w("Vaaniq", "Gmail draft intent unavailable", e);
             Log.w("Vaaniq", "Gmail launch failed", e); openHttps(context, "https://mail.google.com")
         } catch (e: SecurityException) {
             Log.w("Vaaniq", "Gmail launch blocked", e); false
@@ -487,7 +487,7 @@ public fun openGmailDraft(context: Context, to: String, subject: String, body: S
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     val gmail = Intent(intent).setPackage("com.google.android.gm")
-    return try { context.startActivity(gmail); true } catch (e: ActivityNotFoundException) {
+    return try { context.startActivity(gmail); true } catch (e: ActivityNotFoundException) { Log.w("Vaaniq", "Gmail draft intent unavailable", e);
         try { context.startActivity(intent); true } catch (e2: ActivityNotFoundException) {
             Log.w("Vaaniq", "No mail app for draft", e2); false
         } catch (e2: SecurityException) { Log.w("Vaaniq", "Draft blocked", e2); false }
