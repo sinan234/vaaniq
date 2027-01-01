@@ -63,7 +63,7 @@ public object DownloadProgress {
         percent != lastPercent && (nowMs - lastAtMs >= 250L || percent >= 100)
 }
 
-public class ModelManager(context: Context) {
+@SuppressLint("UseKtx") public class ModelManager(context: Context) {
     private val dir = File(context.noBackupFilesDir, "models").apply { mkdirs() }
     private val prefs = context.getSharedPreferences("vaaniq-model", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow<ModelState>(initialState())
