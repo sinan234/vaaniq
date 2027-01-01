@@ -58,7 +58,8 @@ public class MainActivity : ComponentActivity() {
 
 internal data class Msg(val text: String, val mine: Boolean)
 
-private val GMAIL_COMMANDS = setOf("open gmail", "open mail", "open my gmail", "open email", "gmail"); private val EMAIL_PREFIXES = listOf("draft email", "draft an email", "compose email", "write email")
+private val GMAIL_COMMANDS = setOf("open gmail", "open mail", "open my gmail", "open email", "gmail")
+private val EMAIL_PREFIXES = listOf("draft email", "draft an email", "compose email", "write email")
 
 internal class UiState(initialStatus: String, initialLanguage: String) {
     val input: MutableState<String> = mutableStateOf("")
