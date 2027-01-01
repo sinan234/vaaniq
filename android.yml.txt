@@ -1,0 +1,40 @@
+name: Android CI
+on:
+  push: { branches: [master, main], paths: ["android/**", "Rust/**", ".github/workflows/android.yml"] }
+  pull_request: { paths: ["android/**", "Rust/**", ".github/workflows/android.yml"] }
+permissions: { contents: read }
+concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: android } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with: { distribution: temurin, java-version: "17.0.13+11" }
+      - uses: gradle/actions/setup-gradle@0b6dd653ba04f4f93bf581ec31e66cbd7dcb644d # v4
+        with: { cache-read-only: true, gradle-version: '8.13' }
+      - name: Install NDK/CMake + Rust Android target
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1" >/dev/null
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --version 3.5.4 --locked
+      - name: Build Rust UniFFI native lib (arm64)
+        working-directory: Rust/vaaniq-uniffi
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          cargo ndk -t arm64-v8a -o ../../android/core-android/src/main/jniLibs build --release
+      - name: Detekt + lint + unit tests + 100% core coverage gate + assembleDebug (zero warnings)
+        run: gradle detekt lint testDebugUnitTest :app:jacocoTestReport :app:jacocoTestCoverageVerification :app:assembleDebug :app:assembleRelease --stacktrace
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: vaaniq-android-debug-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
+      - name: Rust fmt/clippy/test/audit (core + uniffi)
+        working-directory: Rust
+        run: |
+          rustup component add rustfmt clippy
+          cargo install cargo-audit --version 0.22.1 --locked
+          for crate in vaaniq-core vaaniq-uniffi; do
+            (cd $crate && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && cargo audit)
+          done
