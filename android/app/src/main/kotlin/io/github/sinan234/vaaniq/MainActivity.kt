@@ -58,7 +58,7 @@ public class MainActivity : ComponentActivity() {
 
 internal data class Msg(val text: String, val mine: Boolean)
 
-private val GMAIL_COMMANDS = setOf("open gmail", "open mail", "open my gmail", "open email", "gmail")
+private val GMAIL_COMMANDS = setOf("open gmail", "open mail", "open my gmail", "open email", "gmail"); private val EMAIL_PREFIXES = listOf("draft email", "draft an email", "compose email", "write email")
 
 internal class UiState(initialStatus: String, initialLanguage: String) {
     val input: MutableState<String> = mutableStateOf("")
@@ -472,10 +472,10 @@ private class VaaniqController(
         }
     }
 
-    suspend fun answer(clean: String) {
+    @Suppress("ReturnCount") suspend fun answer(clean: String) {
         val lower = clean.lowercase()
-        if (lower.startsWith("draft email") || lower.startsWith("draft an email") ||
-            lower.startsWith("compose email") || lower.startsWith("write email")) {
+        if (EMAIL_PREFIXES.any { lower.startsWith(it) }) {
+            
             draftEmail(clean)
             return
         }
