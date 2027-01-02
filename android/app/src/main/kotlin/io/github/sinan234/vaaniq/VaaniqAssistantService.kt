@@ -11,11 +11,7 @@ import android.service.voice.VoiceInteractionSessionService
  * assistant, the system gesture/long-press lands here and opens Vaaniq
  * listening. No hotword claim — hardware hotword stays OEM-privileged.
  */
-public class VaaniqAssistantService : VoiceInteractionService() {
-    override fun onReady() {
-        super.onReady()
-    }
-}
+public class VaaniqAssistantService : VoiceInteractionService()
 
 public class VaaniqAssistantSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?): VoiceInteractionSession =

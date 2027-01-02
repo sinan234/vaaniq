@@ -32,6 +32,7 @@ internal class AndroidActionSystem(private val context: Context) {
         "I couldn't open sharing on this phone.",
     )
 
+    @Suppress("TooGenericExceptionCaught") // OEM camera services throw arbitrary runtime exceptions
     internal fun flashlight(intent: Intent.Flashlight): ExecResult = try {
         val manager = context.getSystemService(CameraManager::class.java)
         val cameraId = manager.cameraIdList.firstOrNull {
