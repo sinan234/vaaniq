@@ -24,10 +24,10 @@ public data class SessionSnapshot(
  * recreating the UI cannot lose a command.
  *
  * Observable flows/persistence live in [SessionRuntimePublisher], model
- * chat in [SessionRuntimeModel], and recognizer signals in
- * SessionRuntimeExtensions.kt; this class owns lifecycle and locking.
- * [lock], [scope], [llama], and [publisher] are internal for those
- * collaborators only.
+ * chat in [SessionRuntimeModel], and recognizer signals plus the voice
+ * picker in SessionRuntimeExtensions.kt; this class owns lifecycle and
+ * locking. [lock], [scope], [llama], [publisher], and [tts] are internal
+ * for those collaborators only.
  */
 @Suppress("TooGenericExceptionCaught") // restore/model/persist failures must never crash the session
 public class SessionRuntime private constructor(context: Context) {
@@ -35,7 +35,7 @@ public class SessionRuntime private constructor(context: Context) {
     public val data: VaaniqData = VaaniqData(SecureStore(appContext))
     public val models: ModelManager = ModelManager(appContext)
     public val stt: SttEngine = SttEngine(appContext)
-    private val tts = TtsEngine(appContext)
+    internal val tts: TtsEngine = TtsEngine(appContext)
     @Volatile private var lastSpoken: String = ""
     internal val llama: LlamaEngine = LlamaEngine()
     internal val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -149,19 +149,6 @@ public class SessionRuntime private constructor(context: Context) {
     public fun noteStatus(text: String) {
         synchronized(lock) { core.setStatus(text) }
         publisher.publish()
-    }
-
-    /** Cycle to the next installed English voice and preview it (P1 picker). */
-    public fun cycleVoice(): String {
-        val all = tts.englishVoices()
-        val female = all.filter { VoiceSelection.isFemaleNamed(it) }
-        val voices = female.ifEmpty { all }
-        if (voices.isEmpty()) return "No offline English voice found on this phone."
-        val current = voices.indexOfFirst { it.name == data.voiceName }
-        val next = voices[(current + 1) % voices.size]
-        data.voiceName = next.name
-        tts.speak("Hi, I'm Vaaniq.", data.language, next.name) {}
-        return "Voice: ${next.name}"
     }
 
     public fun say(text: String) {

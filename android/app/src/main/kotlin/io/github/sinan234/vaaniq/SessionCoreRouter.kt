@@ -12,9 +12,15 @@ internal class SessionCoreRouter(
 ) {
 
     internal fun handleIntent(text: String, routed: Intent) {
-        // User custom rules win over generic routing (except stop/cancel above).
+        if (!handleCustom(text, routed)) {
+            handleRouted(text, routed)
+        }
+    }
+
+    /** User custom rules win over generic routing; true when one matched. */
+    private fun handleCustom(text: String, routed: Intent): Boolean {
         val customMatch = actions.matchCustom(text)
-        if (customMatch != null && routed !is Intent.Yes && routed !is Intent.No) {
+        return if (customMatch != null && routed !is Intent.Yes && routed !is Intent.No) {
             val (custom, input) = customMatch
             journal.diag(text, "Custom(${custom.trigger})", custom.kind, "matched")
             when (custom.kind) {
@@ -35,8 +41,11 @@ internal class SessionCoreRouter(
                 }
                 else -> output.reply(custom.reply.ifBlank { custom.value })
             }
-            return
-        }
+            true
+        } else false
+    }
+
+    private fun handleRouted(text: String, routed: Intent) {
         when (routed) {
             is Intent.OpenGmail -> actions.maybeConfirm(text, routed)
             is Intent.DraftEmail -> { session.pendingDraft = routed; continueDraft(text) }

@@ -2,13 +2,14 @@ package io.github.sinan234.vaaniq
 
 /**
  * Voice-agent task intents (P2 generic open, P3 task intents, P4 in-app
- * control commands). Deterministic only; unmatched text returns null and
- * falls through to email/call/sms/memory/chat routing.
+ * control commands; alarm/timer live in [IntentRouterClock]).
+ * Deterministic only; unmatched text returns null and falls through to
+ * email/call/sms/memory/chat routing.
  */
 internal object IntentRouterTasks {
 
     internal fun parse(text: String): Intent? =
-        accessibility(text) ?: whatsapp(text) ?: alarm(text) ?: timer(text)
+        accessibility(text) ?: whatsapp(text) ?: IntentRouterClock.alarm(text) ?: IntentRouterClock.timer(text)
             ?: directions(text) ?: flashlight(text) ?: volume(text)
             ?: webSearch(text) ?: share(text) ?: genericOpen(text)
 
@@ -53,35 +54,6 @@ internal object IntentRouterTasks {
             }
         }
         return null
-    }
-
-    private fun alarm(text: String): Intent? {
-        val match = Regex(
-            """^(?:set\s+)?(?:an?\s+)?alarm\s+(?:for\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(?:called|labelled|labeled)\s+(.+))?$""",
-            RegexOption.IGNORE_CASE,
-        ).find(text) ?: return null
-        var hour = match.groupValues[1].toInt()
-        val minute = match.groupValues[2].toIntOrNull() ?: 0
-        val meridiem = match.groupValues[3].lowercase()
-        if (meridiem == "pm" && hour < 12) hour += 12
-        if (meridiem == "am" && hour == 12) hour = 0
-        if (hour > 23 || minute > 59) return null
-        return Intent.SetAlarm(hour, minute, match.groupValues[4].trim())
-    }
-
-    private fun timer(text: String): Intent? {
-        val match = Regex(
-            """^(?:set\s+)?(?:a\s+)?timer\s+(?:for\s+)?(\d+)\s*(seconds?|minutes?|hours?)$""",
-            RegexOption.IGNORE_CASE,
-        ).find(text) ?: return null
-        val amount = match.groupValues[1].toLongOrNull() ?: return null
-        val unit = match.groupValues[2].lowercase()
-        val seconds = when {
-            unit.startsWith("hour") -> amount * 3600
-            unit.startsWith("minute") -> amount * 60
-            else -> amount
-        }
-        return if (seconds in 1..86400) Intent.SetTimer(seconds.toInt()) else null
     }
 
     private fun directions(text: String): Intent? {
@@ -129,14 +101,13 @@ internal object IntentRouterTasks {
         val match = Regex(
             """^(?:open|launch|start|show)\s+(?:my\s+|the\s+)?(.+?)(?:\s+app)?$""",
             RegexOption.IGNORE_CASE,
-        ).find(text) ?: return null
-        val app = match.groupValues[1].trim()
+        ).find(text)
+        val app = match?.groupValues?.get(1)?.trim().orEmpty()
         val lower = app.lowercase()
         // Domains and known-site phrases stay with the URL router.
-        if (app.contains(".") || lower.contains(" dot ") ||
+        val blocked = app.contains(".") || lower.contains(" dot ") ||
             lower in setOf("website", "link", "memories", "commands", "history")
-        ) return null
-        if (app.isBlank() || app.split(" ").size > 4) return null
-        return Intent.OpenApp(app)
+        val invalid = match == null || blocked || app.isBlank() || app.split(" ").size > 4
+        return if (invalid) null else Intent.OpenApp(app)
     }
 }

@@ -48,19 +48,40 @@ internal class AndroidActionSystem(private val context: Context) {
 
     internal fun volume(intent: Intent.Volume): ExecResult {
         val audio = context.getSystemService(AudioManager::class.java)
-            ?: return ExecResult.Failure("I couldn't change the volume.")
-        val stream = AudioManager.STREAM_MUSIC
-        when (intent.direction) {
-            "up" -> audio.adjustStreamVolume(stream, AudioManager.ADJUST_RAISE, 0)
-            "down" -> audio.adjustStreamVolume(stream, AudioManager.ADJUST_LOWER, 0)
-            "mute" -> audio.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
-            "unmute" -> audio.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
-            "max" -> audio.setStreamVolume(
-                stream, audio.getStreamMaxVolume(stream), 0,
-            )
-            else -> return ExecResult.Failure("I couldn't change the volume.")
+        val adjusted = audio != null && adjustVolume(audio, intent.direction)
+        return if (adjusted) {
+            ExecResult.Success("Volume ${intent.direction}.")
+        } else {
+            ExecResult.Failure("I couldn't change the volume.")
         }
-        return ExecResult.Success("Volume ${intent.direction}.")
+    }
+
+    /** True when [direction] is known and was applied to the music stream. */
+    private fun adjustVolume(audio: AudioManager, direction: String): Boolean {
+        val stream = AudioManager.STREAM_MUSIC
+        return when (direction) {
+            "up" -> {
+                audio.adjustStreamVolume(stream, AudioManager.ADJUST_RAISE, 0)
+                true
+            }
+            "down" -> {
+                audio.adjustStreamVolume(stream, AudioManager.ADJUST_LOWER, 0)
+                true
+            }
+            "mute" -> {
+                audio.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
+                true
+            }
+            "unmute" -> {
+                audio.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
+                true
+            }
+            "max" -> {
+                audio.setStreamVolume(stream, audio.getStreamMaxVolume(stream), 0)
+                true
+            }
+            else -> false
+        }
     }
 
     private fun startSystem(

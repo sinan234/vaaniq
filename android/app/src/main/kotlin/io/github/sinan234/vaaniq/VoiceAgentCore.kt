@@ -26,16 +26,15 @@ public object VoiceSelection {
         val english = voices.filter {
             it.localeTag.startsWith("en", ignoreCase = true) && !it.networkRequired
         }
-        if (english.isEmpty()) return null
-        english.firstOrNull { it.name == preferredName }?.let { return it }
         val lang = language.lowercase()
         val ranked = english.sortedWith(
             compareByDescending<VoiceInfo> { it.localeTag.lowercase() == lang }
                 .thenByDescending { it.quality },
         )
-        return ranked.firstOrNull { it.name.lowercase().contains("female") }
+        return english.firstOrNull { it.name == preferredName }
+            ?: ranked.firstOrNull { it.name.lowercase().contains("female") }
             ?: ranked.firstOrNull { it.name.lowercase() in KNOWN_FEMALE }
-            ?: ranked.first()
+            ?: ranked.firstOrNull()
     }
 
     public fun isFemaleNamed(voice: VoiceInfo): Boolean =
@@ -81,8 +80,7 @@ public object SpeechPhrases {
     public fun isEcho(transcript: String, justSpoken: String): Boolean {
         val heard = AppMatcher.normalizeName(transcript)
         val spoken = AppMatcher.normalizeName(justSpoken)
-        if (heard.isEmpty() || spoken.isEmpty()) return false
-        if (heard == "stop" || heard == "cancel") return false
+        if (heard in setOf("", "stop", "cancel") || spoken.isEmpty()) return false
         return spoken.contains(heard) || heard.contains(spoken)
     }
 }

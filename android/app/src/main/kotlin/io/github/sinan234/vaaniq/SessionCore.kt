@@ -161,9 +161,12 @@ public class SessionCore(
         awaitingSlot: Boolean,
         awaitingConfirm: Boolean,
     ): List<String>? {
-        if (awaitingSlot || awaitingConfirm) return null
-        val parts = Regex("\\s+(?:and then|then|and)\\s+", RegexOption.IGNORE_CASE)
-            .split(IntentRouter.normalize(text))
+        val parts = if (awaitingSlot || awaitingConfirm) {
+            emptyList()
+        } else {
+            Regex("\\s+(?:and then|then|and)\\s+", RegexOption.IGNORE_CASE)
+                .split(IntentRouter.normalize(text))
+        }
         if (parts.size < 2) return null
         val routed = parts.map { IntentRouter.route(it) }
         val allActions = routed.withIndex().all { (index, intent) ->

@@ -20,11 +20,9 @@ public object AccessibilityPolicy {
         consentGiven: Boolean,
         allowlist: Set<String>,
     ): Boolean {
-        if (!consentGiven || packageName.isBlank()) return false
         val pkg = packageName.lowercase()
-        if (pkg in DENY_PACKAGES) return false
-        if (DENY_HINTS.any { pkg.contains(it) }) return false
-        return packageName in allowlist
+        val denied = pkg in DENY_PACKAGES || DENY_HINTS.any { pkg.contains(it) }
+        return consentGiven && packageName.isNotBlank() && !denied && packageName in allowlist
     }
 
     /** Global navigation is allowed with consent alone (no app content read). */

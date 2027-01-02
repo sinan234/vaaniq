@@ -39,38 +39,48 @@ public object AppMatcher {
         remembered: Map<String, String> = emptyMap(),
     ): AppMatch {
         val spoken = normalizeName(query)
-        if (spoken.isEmpty() || apps.isEmpty()) return AppMatch.NotFound
-        remembered[spoken]?.let { pkg ->
-            apps.firstOrNull { it.packageName == pkg }?.let { return AppMatch.Found(it) }
-        }
-        taughtAliases[spoken]?.let { pkg ->
-            apps.firstOrNull { it.packageName == pkg }?.let { return AppMatch.Found(it) }
-        }
         val target = BUILTIN_ALIASES[spoken] ?: spoken
-        val exact = apps.filter { normalizeName(it.label) == target }
-        if (exact.size == 1) return AppMatch.Found(exact.first())
-        if (exact.size > 1) return AppMatch.Ambiguous(exact.take(4))
-        val squashed = target.replace(" ", "")
-        val joined = apps.filter { normalizeName(it.label).replace(" ", "") == squashed }
-        if (joined.size == 1) return AppMatch.Found(joined.first())
-        if (joined.size > 1) return AppMatch.Ambiguous(joined.take(4))
+        return if (spoken.isEmpty() || apps.isEmpty()) {
+            AppMatch.NotFound
+        } else {
+            // Stages in priority order; the first stage with a verdict wins.
+            chosenMatch(spoken, apps, remembered)
+                ?: chosenMatch(spoken, apps, taughtAliases)
+                ?: verdict(apps.filter { normalizeName(it.label) == target })
+                ?: verdict(apps.filter { normalizeName(it.label).replace(" ", "") == target.replace(" ", "") })
+                ?: partialMatch(target, apps)
+                ?: fuzzyMatch(target, apps)
+        }
+    }
+
+    /** Remembered/taught choice: the spoken name mapped to a package. */
+    private fun chosenMatch(spoken: String, apps: List<AppEntry>, choices: Map<String, String>): AppMatch? =
+        choices[spoken]?.let { pkg -> apps.firstOrNull { it.packageName == pkg } }?.let { AppMatch.Found(it) }
+
+    /** One candidate launches it, several ask; none falls to the next stage. */
+    private fun verdict(candidates: List<AppEntry>): AppMatch? = when {
+        candidates.size == 1 -> AppMatch.Found(candidates.first())
+        candidates.size > 1 -> AppMatch.Ambiguous(candidates.take(4))
+        else -> null
+    }
+
+    private fun partialMatch(target: String, apps: List<AppEntry>): AppMatch? {
         val partial = apps.filter {
             val label = normalizeName(it.label)
             label.startsWith(target) ||
                 label.split(" ").any { word -> word == target }
         }
-        if (partial.size == 1) return AppMatch.Found(partial.first())
-        if (partial.size > 1 && target.length >= 3) {
-            return AppMatch.Ambiguous(partial.take(4))
-        }
+        // Short targets are too ambiguous to ask about; let fuzzy decide.
+        return verdict(if (partial.size > 1 && target.length < 3) emptyList() else partial)
+    }
+
+    private fun fuzzyMatch(target: String, apps: List<AppEntry>): AppMatch {
         val fuzzy = apps.map { it to editDistance(target, normalizeName(it.label)) }
             .filter { (_, d) -> d <= if (target.length >= 7) 2 else 1 }
             .sortedBy { it.second }
-        if (fuzzy.isEmpty()) return AppMatch.NotFound
-        val best = fuzzy.first().second
+        val best = fuzzy.firstOrNull()?.second
         val tied = fuzzy.filter { it.second == best }.map { it.first }
-        return if (tied.size == 1) AppMatch.Found(tied.first())
-        else AppMatch.Ambiguous(tied.take(4))
+        return verdict(tied) ?: AppMatch.NotFound
     }
 
     internal fun editDistance(a: String, b: String): Int {
