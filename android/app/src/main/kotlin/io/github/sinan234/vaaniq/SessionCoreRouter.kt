@@ -23,11 +23,7 @@ internal class SessionCoreRouter(
                     val app = custom.value.trim().lowercase()
                         .removePrefix("app:").trim()
                     if (app == "gmail") actions.maybeConfirm(text, Intent.OpenGmail)
-                    else if (app in IntentRouter.KNOWN_APPS) {
-                        actions.maybeConfirm(text, Intent.OpenApp(app))
-                    } else {
-                        output.reply("I don't know an app called ${custom.value} yet.")
-                    }
+                    else actions.maybeConfirm(text, Intent.OpenApp(app))
                 }
                 "open_url" -> {
                     // "search cats" -> ...?q=cats (URL-encoded remainder).
@@ -50,6 +46,29 @@ internal class SessionCoreRouter(
             is Intent.SmsDraft -> { session.pendingSms = routed; continueSms(text) }
             is Intent.OpenUrl -> actions.maybeConfirm(text, routed)
             is Intent.OpenApp -> actions.maybeConfirm(text, routed)
+            is Intent.ListApps -> actions.maybeConfirm(text, routed)
+            is Intent.WhatsAppDraft -> actions.maybeConfirm(text, routed)
+            is Intent.SetAlarm -> actions.maybeConfirm(text, routed)
+            is Intent.SetTimer -> actions.maybeConfirm(text, routed)
+            is Intent.Directions -> actions.maybeConfirm(text, routed)
+            is Intent.Flashlight -> actions.maybeConfirm(text, routed)
+            is Intent.Volume -> actions.maybeConfirm(text, routed)
+            is Intent.WebSearch -> actions.maybeConfirm(text, routed)
+            is Intent.ShareText -> actions.maybeConfirm(text, routed)
+            is Intent.AccessibilityCommand ->
+                if (AccessibilityPolicy.needsConfirmation(routed)) {
+                    session.pendingConfirm = routed
+                    val prompt = "Tap ${routed.arg}? Say yes or no."
+                    session.state = SessionState.AwaitingConfirm(routed.describe(), prompt)
+                    session.status = prompt
+                    journal.diag(text, routed.describe(), "confirm", "awaiting yes/no")
+                    session.mutableMessages.add(ChatMessage(prompt, mine = false))
+                    journal.trimMessages()
+                    output.speakOnly(prompt)
+                    session.notifyChange()
+                } else {
+                    actions.maybeConfirm(text, routed)
+                }
             is Intent.Remember ->
                 if (routed.fact.isBlank()) {
                     actions.awaitSlot(Slot.REMEMBER_FACT, "What should I remember?", text, routed)
@@ -73,9 +92,9 @@ internal class SessionCoreRouter(
             is Intent.Help -> {
                 journal.diag(text, routed.describe(), "help", "spoken")
                 output.reply(
-                    "I can open Gmail and keep listening, draft emails, call or text people " +
-                        "from your contacts, open websites, and remember things. Try: open Gmail, " +
-                        "then draft an email, or call Aman.",
+                    "I can open any app and keep listening, draft emails, call, text or " +
+                        "WhatsApp people, set alarms and timers, give directions, and remember " +
+                        "things. Try: open Instagram, then draft an email, or call Aman.",
                 )
             }
             is Intent.Yes, is Intent.No, is Intent.Cancel -> {
@@ -208,7 +227,12 @@ internal class SessionCoreRouter(
         val resolved = when (pending) {
             is Intent.CallContact -> Intent.CallContact(chosen.number)
             is Intent.SmsDraft -> pending.copy(who = chosen.number)
+            is Intent.WhatsAppDraft -> pending.copy(who = chosen.number)
+            is Intent.OpenApp -> pending.copy(app = chosen.name, packageName = chosen.number)
             else -> pending
+        }
+        if (pending is Intent.OpenApp) {
+            session.onAppChoice?.invoke(pending.app, chosen.number)
         }
         journal.diag(text, "Slot(CONTACT_CHOICE)", resolved.describe(), "choice made")
         actions.execute(text, resolved)

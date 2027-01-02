@@ -58,13 +58,13 @@ public class SessionCoreTest {
 
     private class FakeSpeaker(var autoDone: Boolean = true) : Speaker {
         val spoken = mutableListOf<String>()
-        private var pendingDone: (() -> Unit)? = null
+        private val pendingDone = ArrayDeque<() -> Unit>()
         override fun speak(text: String, onDone: () -> Unit) {
             spoken.add(text)
-            if (autoDone) onDone() else pendingDone = onDone
+            if (autoDone) onDone() else pendingDone.addLast(onDone)
         }
-        override fun stop() { pendingDone?.invoke(); pendingDone = null }
-        fun finishSpeaking() { pendingDone?.invoke(); pendingDone = null }
+        override fun stop() { while (pendingDone.isNotEmpty()) pendingDone.removeFirst().invoke() }
+        fun finishSpeaking() { if (pendingDone.isNotEmpty()) pendingDone.removeFirst().invoke() }
     }
 
     private class Harness(settings: SessionSettings = SessionSettings()) {
@@ -219,6 +219,9 @@ public class SessionCoreTest {
         h.speaker.autoDone = false
         h.core.onTranscript("open gmail")
         assertEquals(SessionState.Speaking, h.core.state)
+        assertTrue(h.core.isSpeaking)
+        // Ack + result are two queued utterances; both must finish.
+        h.speaker.finishSpeaking()
         assertTrue(h.core.isSpeaking)
         h.speaker.finishSpeaking()
         assertEquals(SessionState.Listening, h.core.state)

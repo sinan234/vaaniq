@@ -7,7 +7,7 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "io.github.sinan234.vaaniq"
-        minSdk = 29; targetSdk = 36; versionCode = 6; versionName = "0.6.0"
+        minSdk = 29; targetSdk = 36; versionCode = 7; versionName = "0.7.0"
     }
     buildTypes { debug { enableUnitTestCoverage = true }; release { ndk { abiFilters += "arm64-v8a" }; isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -40,6 +40,9 @@ val coreCoverageClasses = listOf(
     "**/ChatMessage.class", "**/DiagEntry.class", "**/ContactOption.class",
     "**/ExecResult*.class", "**/RestartPolicy.class", "**/SessionSettings.class",
     "**/IntentRouter*.class", "**/Intent*.class",
+    "**/AppMatcher*.class", "**/AppEntry.class", "**/AppMatch*.class",
+    "**/VoiceSelection*.class", "**/VoiceInfo.class", "**/SpeechPhrases*.class",
+    "**/AccessibilityPolicy*.class", "**/Verbosity.class",
 )
 
 tasks.register<JacocoReport>("jacocoTestReport") {

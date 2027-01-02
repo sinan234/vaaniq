@@ -54,6 +54,12 @@ internal data class SettingsArgs(
     val speakReplies: Boolean = true,
     val reduceMotion: Boolean = false,
     val confirmBeforeActions: Boolean = false,
+    val verbosity: String = "NORMAL",
+    val accessibilityConsent: Boolean = false,
+    val allowWhatsApp: Boolean = false,
+    val allowGmail: Boolean = false,
+    val allowInstagram: Boolean = false,
+    val allowMaps: Boolean = false,
 )
 
 internal data class SettingsActions(
@@ -302,6 +308,43 @@ private fun SettingsContent(
         args.reduceMotion) { actions.onToggle("motion", it) }
     SettingToggle("Confirm before actions", "Ask before opening apps or links",
         args.confirmBeforeActions) { actions.onToggle("confirm", it) }
+    Spacer(Modifier.height(20.dp))
+    Text("Voice agent", color = VaaniqInk, fontWeight = FontWeight.SemiBold)
+    Text(
+        "Vaaniq speaks before and after every action, in a female voice " +
+            "picked from your phone. Verbosity: ${args.verbosity.lowercase()}.",
+        color = VaaniqMuted, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+    )
+    Button(onClick = { actions.onToggle("verbosity", true) }) {
+        Text("Change verbosity")
+    }
+    Spacer(Modifier.height(8.dp))
+    Button(onClick = { actions.onToggle("voice", true) }) {
+        Text("Change / preview female voice")
+    }
+    Spacer(Modifier.height(12.dp))
+    Text("Cross-app control", color = VaaniqInk, fontWeight = FontWeight.SemiBold)
+    Text(
+        "Off by default. When on, Vaaniq can tap, scroll, type and read " +
+            "only in apps you allow below, only when you ask. Banking, " +
+            "password and settings screens are always refused.",
+        color = VaaniqMuted, modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+    )
+    SettingToggle("Allow cross-app control",
+        "Opens Android Accessibility settings to enable Vaaniq",
+        args.accessibilityConsent) { actions.onToggle("accessibility", it) }
+    SettingToggle("Allow WhatsApp", "Tap, type and read in WhatsApp",
+        args.allowWhatsApp) { actions.onToggle("allow:com.whatsapp", it) }
+    SettingToggle("Allow Gmail", "Tap, type and read in Gmail",
+        args.allowGmail) { actions.onToggle("allow:com.google.android.gm", it) }
+    SettingToggle("Allow Instagram", "Tap, scroll and read in Instagram",
+        args.allowInstagram) { actions.onToggle("allow:com.instagram.android", it) }
+    SettingToggle("Allow Maps", "Tap, scroll and read in Google Maps",
+        args.allowMaps) { actions.onToggle("allow:com.google.android.apps.maps", it) }
+    Spacer(Modifier.height(12.dp))
+    Button(onClick = { actions.onToggle("assistantRole", true) }) {
+        Text("Make Vaaniq my assistant")
+    }
 }
 
 @Composable

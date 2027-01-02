@@ -44,6 +44,22 @@ public class MainActivity : ComponentActivity() {
         SessionRuntime.get(this)
         setContent { VaaniqTheme { VaaniqApp() } }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(VaaniqAssistantSession.EXTRA_START_LISTENING, false)) {
+            intent.removeExtra(VaaniqAssistantSession.EXTRA_START_LISTENING)
+            val granted = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                MicForegroundService.start(
+                    this, SessionRuntime.get(this).data.language, continuous = false,
+                )
+            }
+        }
+    }
 }
 
 private fun SessionState.toVoiceState(): VoiceState = when (this) {
@@ -99,6 +115,18 @@ private fun VaaniqApp() {
                     )
                 }
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        // Assistant-role invocation opens straight into listening.
+        val activity = context as? Activity
+        if (activity?.intent?.getBooleanExtra(
+                VaaniqAssistantSession.EXTRA_START_LISTENING, false,
+            ) == true
+        ) {
+            activity.intent.removeExtra(VaaniqAssistantSession.EXTRA_START_LISTENING)
+            startListening()
         }
     }
 

@@ -16,6 +16,7 @@ public data class SessionSettings(
     val continuousListening: Boolean = true,
     val speakReplies: Boolean = true,
     val confirmBeforeActions: Boolean = false,
+    val verbosity: Verbosity = Verbosity.NORMAL,
 )
 
 public enum class Slot { EMAIL_TO, EMAIL_SUBJECT, EMAIL_BODY, CALL_WHO, SMS_WHO, SMS_BODY, CONTACT_CHOICE, REMEMBER_FACT }
@@ -49,7 +50,7 @@ public data class DiagEntry(
 public data class ContactOption(val name: String, val number: String)
 
 public sealed interface ExecResult {
-    public data class Success(val message: String) : ExecResult
+    public data class Success(val message: String, val transient: Boolean = false) : ExecResult
     public data class Failure(val message: String, val needsContactsPermission: Boolean = false) : ExecResult
     public data class Ambiguous(
         val prompt: String,
@@ -117,6 +118,18 @@ public class SessionCore(
         state = SessionState.Routing
         notifyChange()
 
+        val compound = compoundParts(text, awaitingSlot, awaitingConfirm)
+        if (compound != null) {
+            journal.diag(text, "Compound", "queue", "${compound.size} steps")
+            for (part in compound) {
+                onTranscript(part)
+                // A step awaiting yes/no or a slot owns the next utterance;
+                // never feed the next compound part in as its answer.
+                if (awaitingInput() || pendingConfirm != null) break
+            }
+            notifyChange()
+            return
+        }
         val routed = IntentRouter.route(text)
         when {
             routed is Intent.StopListening -> {
@@ -143,6 +156,26 @@ public class SessionCore(
      * memories/transcript must not silently open links), regardless of
      * the confirm-before-actions toggle.
      */
+    private fun compoundParts(
+        text: String,
+        awaitingSlot: Boolean,
+        awaitingConfirm: Boolean,
+    ): List<String>? {
+        if (awaitingSlot || awaitingConfirm) return null
+        val parts = Regex("\\s+(?:and then|then|and)\\s+", RegexOption.IGNORE_CASE)
+            .split(IntentRouter.normalize(text))
+        if (parts.size < 2) return null
+        val routed = parts.map { IntentRouter.route(it) }
+        val allActions = routed.withIndex().all { (index, intent) ->
+            intent !is Intent.Chat && intent !is Intent.Yes && intent !is Intent.No &&
+                intent !is Intent.AccessibilityCommand &&
+                (index == routed.lastIndex ||
+                    (intent !is Intent.DraftEmail && intent !is Intent.SmsDraft &&
+                        intent !is Intent.WhatsAppDraft))
+        }
+        return if (allActions) parts else null
+    }
+
     public fun executeModelAction(intent: Intent, generation: Long): Boolean =
         actions.executeModelAction(intent, generation)
 

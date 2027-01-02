@@ -40,6 +40,8 @@ internal class SessionCoreActions(
     @Suppress("TooGenericExceptionCaught") // executor/model/OEM failures must never crash the session
     internal fun execute(sourceText: String, intent: Intent) {
         session.state = SessionState.Routing
+        // Acknowledge first, in her voice, before the screen changes.
+        output.speakOnly(SpeechPhrases.ack(intent))
         val result = try {
             session.executor.execute(intent)
         } catch (e: RuntimeException) {
@@ -54,7 +56,18 @@ internal class SessionCoreActions(
                     session.continuous = true
                 }
                 journal.diag(sourceText, intent.describe(), "execute", "ok: ${result.message}")
-                output.reply(result.message)
+                // MINIMAL: ack already spoken; NORMAL/CHATTY also confirm result.
+                output.reply(
+                    if (session.settings.verbosity == Verbosity.CHATTY &&
+                        !result.transient
+                    ) {
+                        result.message + " What next?"
+                    } else {
+                        result.message
+                    },
+                    speak = session.settings.verbosity != Verbosity.MINIMAL,
+                    transient = result.transient,
+                )
             }
             is ExecResult.Failure -> {
                 session.needsContactsPermission = result.needsContactsPermission
@@ -126,11 +139,23 @@ internal class SessionCoreActions(
         is Intent.SmsDraft -> "text ${intent.who}"
         is Intent.OpenUrl -> "open ${intent.url.removePrefix("https://").substringBefore("/")}"
         is Intent.OpenApp -> "open ${intent.app}"
+        is Intent.WhatsAppDraft -> "WhatsApp ${intent.who}"
+        is Intent.SetAlarm -> "set that alarm"
+        is Intent.SetTimer -> "set that timer"
+        is Intent.Directions -> "open directions to ${intent.query}"
+        is Intent.Flashlight -> "turn the flashlight ${if (intent.on) "on" else "off"}"
+        is Intent.Volume -> "change the volume"
+        is Intent.WebSearch -> "search for ${intent.query}"
+        is Intent.ShareText -> "share that"
+        is Intent.AccessibilityCommand -> SpeechPhrases.ack(intent).removeSuffix(".").lowercase()
+        is Intent.ListApps -> "list your apps"
         else -> "do that"
     }
 
     private fun Intent.opensAnotherApp(): Boolean =
         this is Intent.OpenGmail || this is Intent.DraftEmail ||
             this is Intent.CallContact || this is Intent.SmsDraft || this is Intent.OpenUrl ||
-            this is Intent.OpenApp
+            this is Intent.OpenApp || this is Intent.WhatsAppDraft ||
+            this is Intent.Directions || this is Intent.WebSearch ||
+            this is Intent.ShareText || this is Intent.AccessibilityCommand
 }

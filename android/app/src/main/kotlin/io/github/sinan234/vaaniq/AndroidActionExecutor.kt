@@ -11,8 +11,13 @@ import androidx.core.net.toUri
  * Typed-action execution on Android. Call = ACTION_DIAL (user presses call;
  * no CALL_PHONE permission). SMS/email = compose drafts, never auto-send.
  */
-public class AndroidActionExecutor(private val context: Context) : ActionExecutor {
+public class AndroidActionExecutor(
+    private val context: Context,
+    private val data: VaaniqData,
+) : ActionExecutor {
     private val contacts: AndroidActionContacts = AndroidActionContacts(context)
+    private val tasks: AndroidActionTasks = AndroidActionTasks(context, data, contacts)
+    private val system: AndroidActionSystem = AndroidActionSystem(context)
 
     override fun execute(intent: Intent): ExecResult = when (intent) {
         is Intent.OpenGmail ->
@@ -29,7 +34,19 @@ public class AndroidActionExecutor(private val context: Context) : ActionExecuto
             }
         is Intent.CallContact -> call(intent)
         is Intent.SmsDraft -> sms(intent)
-        is Intent.OpenApp -> openApp(intent.app)
+        is Intent.OpenApp -> tasks.openApp(intent)
+        is Intent.ListApps -> tasks.listApps()
+        is Intent.WhatsAppDraft -> tasks.whatsApp(intent)
+        is Intent.SetAlarm -> tasks.alarm(intent)
+        is Intent.SetTimer -> tasks.timer(intent)
+        is Intent.Directions -> tasks.directions(intent)
+        is Intent.Flashlight -> system.flashlight(intent)
+        is Intent.Volume -> system.volume(intent)
+        is Intent.WebSearch -> system.webSearch(intent)
+        is Intent.ShareText -> system.share(intent)
+        is Intent.AccessibilityCommand ->
+            VaaniqAccessibilityService.instance?.perform(intent, data)
+                ?: ExecResult.Failure(VaaniqAccessibilityService.CONSENT_MESSAGE)
         is Intent.OpenUrl ->
             if (openHttps(context, intent.url)) {
                 ExecResult.Success("Opening ${intent.url.removePrefix("https://")}. I'm still listening.")
@@ -37,26 +54,6 @@ public class AndroidActionExecutor(private val context: Context) : ActionExecuto
                 ExecResult.Failure("I couldn't open that link safely.")
             }
         else -> ExecResult.Failure("I can't do that action yet.")
-    }
-
-    /** Known app name -> package. Unknown/uninstalled fails honestly. */
-    private fun openApp(app: String): ExecResult {
-        val pkg = APP_PACKAGES[app.lowercase()]
-        val launch = pkg?.let { context.packageManager.getLaunchIntentForPackage(it) }
-        return when {
-            pkg == null -> ExecResult.Failure("I don't know an app called $app yet.")
-            launch == null -> ExecResult.Failure("$app isn't installed on this phone.")
-            else -> try {
-                context.startActivity(launch.addFlags(AndroidIntent.FLAG_ACTIVITY_NEW_TASK))
-                ExecResult.Success("Opening $app. I'm still listening — tell me what to do.")
-            } catch (e: ActivityNotFoundException) {
-                Log.w("Vaaniq", "App launch failed", e)
-                ExecResult.Failure("I couldn't open $app on this phone.")
-            } catch (e: SecurityException) {
-                Log.w("Vaaniq", "App launch blocked", e)
-                ExecResult.Failure("Opening $app was blocked on this phone.")
-            }
-        }
     }
 
     private fun call(intent: Intent.CallContact): ExecResult {
@@ -133,29 +130,4 @@ public class AndroidActionExecutor(private val context: Context) : ActionExecuto
         }
     }
 
-    private companion object {
-        val APP_PACKAGES: Map<String, String> = mapOf(
-            "gmail" to "com.google.android.gm",
-            "youtube" to "com.google.android.youtube",
-            "whatsapp" to "com.whatsapp",
-            "chrome" to "com.android.chrome",
-            "maps" to "com.google.android.apps.maps",
-            "google maps" to "com.google.android.apps.maps",
-            "settings" to "com.android.settings",
-            "camera" to "com.android.camera2",
-            "photos" to "com.google.android.apps.photos",
-            "gallery" to "com.google.android.apps.photos",
-            "telegram" to "org.telegram.messenger",
-            "instagram" to "com.instagram.android",
-            "spotify" to "com.spotify.music",
-            "clock" to "com.google.android.deskclock",
-            "calendar" to "com.google.android.calendar",
-            "files" to "com.google.android.apps.nbu.files",
-            "messages" to "com.google.android.apps.messaging",
-            "phone" to "com.google.android.dialer",
-            "contacts" to "com.google.android.contacts",
-            "calculator" to "com.google.android.calculator",
-            "notes" to "com.google.android.keep",
-        )
-    }
 }

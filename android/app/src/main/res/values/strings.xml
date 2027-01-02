@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Vaaniq</string>
+    <string name="accessibility_description">Lets Vaaniq tap, scroll, type and read the screen in apps you allow, only when you ask by voice. Banking, password and settings screens are always refused. Nothing is stored or sent.</string>
 </resources>

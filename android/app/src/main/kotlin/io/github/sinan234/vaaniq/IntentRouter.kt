@@ -36,9 +36,51 @@ public sealed interface Intent {
         override fun describe(): String = "OpenUrl(host=${url.substringAfter("://").substringBefore("/")})"
     }
 
-    /** Open a named installed app (custom rules); never hardwired to Gmail. */
-    public data class OpenApp(val app: String) : Intent {
+    /** Open any installed app by spoken name; package set once resolved. */
+    public data class OpenApp(val app: String, val packageName: String = "") : Intent {
         override fun describe(): String = "OpenApp($app)"
+    }
+
+    public data class WhatsAppDraft(val who: String = "", val body: String = "") : Intent {
+        override fun describe(): String = "WhatsAppDraft(whoSet=${who.isNotBlank()})"
+    }
+
+    public data class SetAlarm(val hour: Int, val minute: Int, val label: String = "") : Intent {
+        override fun describe(): String = "SetAlarm($hour:$minute)"
+    }
+
+    public data class SetTimer(val seconds: Int, val label: String = "") : Intent {
+        override fun describe(): String = "SetTimer(${seconds}s)"
+    }
+
+    public data class Directions(val query: String) : Intent {
+        override fun describe(): String = "Directions(querySet=${query.isNotBlank()})"
+    }
+
+    public data class Flashlight(val on: Boolean) : Intent {
+        override fun describe(): String = "Flashlight(on=$on)"
+    }
+
+    /** direction: up, down, mute, unmute, max. */
+    public data class Volume(val direction: String) : Intent {
+        override fun describe(): String = "Volume($direction)"
+    }
+
+    public data class WebSearch(val query: String) : Intent {
+        override fun describe(): String = "WebSearch(chars=${query.length})"
+    }
+
+    public data class ShareText(val text: String) : Intent {
+        override fun describe(): String = "ShareText(chars=${text.length})"
+    }
+
+    /** Deterministic in-app control; kind: tap/scroll_down/scroll_up/back/home/recents/type/read/find. */
+    public data class AccessibilityCommand(val kind: String, val arg: String = "") : Intent {
+        override fun describe(): String = "AccessibilityCommand($kind)"
+    }
+
+    public data object ListApps : Intent {
+        override fun describe(): String = "ListApps"
     }
 
     public data class Remember(val fact: String = "") : Intent {
@@ -124,7 +166,10 @@ public object IntentRouter {
                 "what can i say", "commands",
             ) -> Intent.Help
             isOpenGmail(lower) -> Intent.OpenGmail
-            else -> IntentRouterEmail.draftEmail(text)
+            lower in setOf("list apps", "show apps", "what apps do i have", "my apps") ->
+                Intent.ListApps
+            else -> IntentRouterTasks.parse(text)
+                ?: IntentRouterEmail.draftEmail(text)
                 ?: IntentRouterActions.callContact(text)
                 ?: IntentRouterActions.smsDraft(text)
                 ?: IntentRouterActions.openUrl(text)

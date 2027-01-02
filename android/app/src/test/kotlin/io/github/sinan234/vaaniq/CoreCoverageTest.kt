@@ -262,7 +262,8 @@ public class CoreCoverageTest {
         h.core.onTranscript("bad link now")
         h.core.onTranscript("greet")
         h.core.onTranscript("wave")
-        assertEquals(3, h.exec.done.size)
+        // Generic catalog: even an unknown custom app name is attempted.
+        assertEquals(4, h.exec.done.size)
         assertTrue(h.core.messages.any { it.text == "hello there" })
         assertTrue(h.core.messages.any { it.text == "waving back" })
         // Custom rules never swallow yes/no.
@@ -440,10 +441,7 @@ public class CoreCoverageTest {
         assertEquals("hello", smsColon.body)
         // URL edges.
         assertTrue(IntentRouter.route("open example") !is Intent.OpenUrl)
-        assertEquals(
-            "https://www.youtube.com",
-            (IntentRouter.route("open youtube") as Intent.OpenUrl).url,
-        )
+        assertEquals(Intent.OpenApp("youtube"), IntentRouter.route("open youtube"))
         assertTrue(IntentRouter.route("open https://192.168.0.1") !is Intent.OpenUrl)
         // isSafeHttps branch sweep.
         listOf(

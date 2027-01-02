@@ -462,39 +462,91 @@ public class SttEngine(private val context: Context) {
     }
 }
 
+private data class PendingSpeech(
+    val text: String,
+    val language: String,
+    val preferred: String,
+    val onDone: () -> Unit,
+)
+
 public class TtsEngine(context: Context) {
     private var ready = false
-    private var onDone: (() -> Unit)? = null
-    private val tts = TextToSpeech(context.applicationContext) { ready = it == TextToSpeech.SUCCESS }
+    private val callbacks = mutableMapOf<String, () -> Unit>()
+    private val pending = ArrayDeque<PendingSpeech>()
+    private var utteranceSeq = 0
+    private val tts = TextToSpeech(context.applicationContext) { status ->
+        ready = status == TextToSpeech.SUCCESS
+        if (ready) {
+            val queued = synchronized(pending) {
+                val copy = pending.toList(); pending.clear(); copy
+            }
+            queued.forEach { speak(it.text, it.language, it.preferred, it.onDone) }
+        }
+    }
 
     init {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = Unit
-            override fun onDone(utteranceId: String?) { finish() }
+            override fun onDone(utteranceId: String?) { finishOne(utteranceId) }
             @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-            override fun onError(utteranceId: String?) { finish() }
-            override fun onError(utteranceId: String?, errorCode: Int) { finish() }
+            override fun onError(utteranceId: String?) { finishOne(utteranceId) }
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                finishOne(utteranceId)
+            }
         })
     }
 
-    private fun finish() {
-        val callback = onDone
-        onDone = null
+    private fun finishOne(utteranceId: String?) {
+        val callback = synchronized(callbacks) {
+            if (utteranceId == null) null else callbacks.remove(utteranceId)
+        }
         callback?.invoke()
     }
 
-    /** Speaks with an offline voice only; [onDone] fires exactly once. */
-    public fun speak(text: String, language: String, onDone: () -> Unit = {}) {
-        if (!ready) { onDone(); return }
-        val locale = Locale.forLanguageTag(language)
-        val offlineVoice: Voice? = tts.voices?.firstOrNull {
-            it.locale.language == locale.language && !it.isNetworkConnectionRequired
+    /** Installed offline English voices for the Settings picker. */
+    public fun englishVoices(): List<VoiceInfo> =
+        tts.voices.orEmpty()
+            .filter { it.locale.language == "en" && !it.isNetworkConnectionRequired }
+            .map { VoiceInfo(it.name, it.locale.toLanguageTag(), it.quality, false) }
+            .sortedBy { it.name }
+
+    /**
+     * Speaks queued (ack then result, never flushed mid-sentence) with a
+     * female voice: user pick, else female-named, else best offline
+     * English with raised pitch. [onDone] fires exactly once.
+     */
+    public fun speak(
+        text: String,
+        language: String,
+        preferredVoice: String = "",
+        onDone: () -> Unit = {},
+    ) {
+        if (!ready) {
+            synchronized(pending) {
+                pending.addLast(PendingSpeech(text, language, preferredVoice, onDone))
+            }
+            return
         }
-        if (offlineVoice == null) { onDone(); return } // fail-closed: no network voice
-        tts.voice = offlineVoice
-        this.onDone = onDone
-        val result = tts.speak(text.take(1000), TextToSpeech.QUEUE_FLUSH, null, "vaaniq")
-        if (result != TextToSpeech.SUCCESS) finish()
+        val infos = tts.voices.orEmpty().map {
+            VoiceInfo(
+                it.name, it.locale.toLanguageTag(), it.quality,
+                it.isNetworkConnectionRequired,
+            )
+        }
+        val picked = VoiceSelection.pick(infos, preferredVoice, language)
+        val voice: Voice? = picked?.let { info ->
+            tts.voices?.firstOrNull { it.name == info.name }
+        }
+        if (voice == null) { onDone(); return } // fail-closed: no network voice
+        tts.voice = voice
+        tts.setPitch(if (VoiceSelection.isFemaleNamed(picked)) 1.0f else 1.12f)
+        utteranceSeq += 1
+        val utteranceId = "vaaniq-$utteranceSeq"
+        synchronized(callbacks) { callbacks[utteranceId] = onDone }
+        val result = tts.speak(
+            text.take(1000), TextToSpeech.QUEUE_ADD, null, utteranceId,
+        )
+        if (result != TextToSpeech.SUCCESS) finishOne(utteranceId)
     }
 
     public fun hasOfflineVoice(language: String): Boolean {
@@ -505,7 +557,18 @@ public class TtsEngine(context: Context) {
         } == true
     }
 
-    public fun stop() { tts.stop(); finish() }
+    public fun stop() {
+        tts.stop()
+        val pendingCallbacks = synchronized(callbacks) {
+            val copy = callbacks.values.toList()
+            callbacks.clear()
+            copy
+        }
+        val queued = synchronized(pending) {
+            val copy = pending.map { it.onDone }; pending.clear(); copy
+        }
+        (pendingCallbacks + queued).forEach { it.invoke() }
+    }
 }
 
 public fun openHttps(context: Context, url: String): Boolean {

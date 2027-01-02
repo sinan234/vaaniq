@@ -10,17 +10,24 @@ internal class SessionCoreOutput(
 ) {
 
     /** Speak (if toggle on) with truthful Speaking state; then settle. */
-    internal fun reply(text: String, speak: Boolean = true, failed: Boolean = false) {
-        session.mutableMessages.add(ChatMessage(text, mine = false)); journal.trimMessages()
+    internal fun reply(
+        text: String,
+        speak: Boolean = true,
+        failed: Boolean = false,
+        transient: Boolean = false,
+    ) {
+        if (!transient) {
+            session.mutableMessages.add(ChatMessage(text, mine = false)); journal.trimMessages()
+        }
         session.status = text
         if (speak && session.settings.speakReplies) {
             session.state = SessionState.Speaking
-            session.isSpeaking = true
+            session.speakingCount += 1
             val turn = session.generation
             session.speakingGeneration = turn
             session.notifyChange()
             session.speaker.speak(text) {
-                if (session.speakingGeneration == turn) session.isSpeaking = false
+                session.speakingCount = (session.speakingCount - 1).coerceAtLeast(0)
                 if (turn == session.generation) settle(failed)
             }
         } else {
@@ -33,10 +40,10 @@ internal class SessionCoreOutput(
         if (!session.settings.speakReplies) return
         val awaiting = session.state
         val turn = session.generation
-        session.isSpeaking = true
+        session.speakingCount += 1
         session.speakingGeneration = turn
         session.speaker.speak(text) {
-            if (session.speakingGeneration == turn) session.isSpeaking = false
+            session.speakingCount = (session.speakingCount - 1).coerceAtLeast(0)
             if (turn != session.generation) return@speak
             // Prompt finished; stay in the awaiting state for the answer.
             if (session.state == SessionState.Speaking) session.state = awaiting

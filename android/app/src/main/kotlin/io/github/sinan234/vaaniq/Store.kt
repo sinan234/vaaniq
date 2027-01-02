@@ -74,6 +74,15 @@ public interface VaaniqSettings {
     public var speakReplies: Boolean
     public var reduceMotion: Boolean
     public var confirmBeforeActions: Boolean
+    public var voiceName: String
+    public var verbosity: String
+    public var accessibilityConsent: Boolean
+    public fun accessibilityAllowlist(): Set<String>
+    public fun setAccessibilityAllowed(packageName: String, allowed: Boolean)
+    public fun taughtAliases(): Map<String, String>
+    public fun teachAlias(spoken: String, packageName: String)
+    public fun rememberedApps(): Map<String, String>
+    public fun rememberAppChoice(spoken: String, packageName: String)
 }
 
 /** Memory slice of [VaaniqData]. */
@@ -150,6 +159,53 @@ internal class SettingsStore(private val sealed: SealedRoot) : VaaniqSettings {
     override var confirmBeforeActions: Boolean
         get() = sealed.root().optBoolean("confirmBeforeActions", false)
         set(v) { sealed.mutate { it.put("confirmBeforeActions", v) } }
+    override var voiceName: String
+        get() = sealed.root().optString("voiceName", "")
+        set(v) { sealed.mutate { it.put("voiceName", v) } }
+    override var verbosity: String
+        get() = sealed.root().optString("verbosity", "NORMAL")
+        set(v) { sealed.mutate { it.put("verbosity", v) } }
+    override var accessibilityConsent: Boolean
+        get() = sealed.root().optBoolean("accessibilityConsent", false)
+        set(v) { sealed.mutate { it.put("accessibilityConsent", v) } }
+
+    override fun accessibilityAllowlist(): Set<String> =
+        sealed.stringList(sealed.root(), "accessibilityAllowlist").toSet()
+
+    override fun setAccessibilityAllowed(packageName: String, allowed: Boolean) {
+        sealed.mutate { r ->
+            val current = sealed.stringList(r, "accessibilityAllowlist").toMutableSet()
+            if (allowed) current.add(packageName) else current.remove(packageName)
+            r.put("accessibilityAllowlist", JSONArray(current.toList()))
+        }
+    }
+
+    override fun taughtAliases(): Map<String, String> = stringMap("taughtAliases")
+
+    override fun teachAlias(spoken: String, packageName: String) {
+        putStringMap("taughtAliases", AppMatcher.normalizeName(spoken), packageName)
+    }
+
+    override fun rememberedApps(): Map<String, String> = stringMap("rememberedApps")
+
+    override fun rememberAppChoice(spoken: String, packageName: String) {
+        putStringMap("rememberedApps", AppMatcher.normalizeName(spoken), packageName)
+    }
+
+    private fun stringMap(key: String): Map<String, String> {
+        val obj = sealed.root().optJSONObject(key) ?: return emptyMap()
+        return obj.keys().asSequence().associateWith { obj.optString(it) }
+            .filterValues { it.isNotBlank() }
+    }
+
+    private fun putStringMap(key: String, name: String, value: String) {
+        if (name.isBlank() || value.isBlank()) return
+        sealed.mutate { r ->
+            val obj = r.optJSONObject(key) ?: JSONObject()
+            obj.put(name, value)
+            r.put(key, obj)
+        }
+    }
 }
 
 internal class MemoriesStore(private val sealed: SealedRoot) : VaaniqMemories {

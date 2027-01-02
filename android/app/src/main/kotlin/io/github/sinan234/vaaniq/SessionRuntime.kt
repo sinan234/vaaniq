@@ -36,6 +36,7 @@ public class SessionRuntime private constructor(context: Context) {
     public val models: ModelManager = ModelManager(appContext)
     public val stt: SttEngine = SttEngine(appContext)
     private val tts = TtsEngine(appContext)
+    @Volatile private var lastSpoken: String = ""
     internal val llama: LlamaEngine = LlamaEngine()
     internal val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     internal val lock: Any = Any()
@@ -43,7 +44,7 @@ public class SessionRuntime private constructor(context: Context) {
     private val model: SessionRuntimeModel = SessionRuntimeModel(this)
 
     public val core: SessionCore = SessionCore(
-        executor = AndroidActionExecutor(appContext),
+        executor = AndroidActionExecutor(appContext, data),
         memory = object : MemoryStore {
             override fun remember(fact: String) = data.remember(fact)
             override fun recall(query: String): List<String> = data.recall(query)
@@ -52,7 +53,8 @@ public class SessionRuntime private constructor(context: Context) {
         },
         speaker = object : Speaker {
             override fun speak(text: String, onDone: () -> Unit) {
-                tts.speak(text, data.language) {
+                lastSpoken = text
+                tts.speak(text, data.language, data.voiceName) {
                     synchronized(lock) { onDone() }
                     publisher.publish()
                 }
@@ -83,6 +85,7 @@ public class SessionRuntime private constructor(context: Context) {
             Log.w("Vaaniq", "Session restore failed", e)
         }
         core.onChange = { publisher.publish() }
+        core.onAppChoice = { spoken, pkg -> data.rememberAppChoice(spoken, pkg) }
         publisher.publish()
     }
 
@@ -92,6 +95,8 @@ public class SessionRuntime private constructor(context: Context) {
                 continuousListening = data.continuousListening,
                 speakReplies = data.speakReplies,
                 confirmBeforeActions = data.confirmBeforeActions,
+                verbosity = runCatching { Verbosity.valueOf(data.verbosity) }
+                    .getOrDefault(Verbosity.NORMAL),
             )
         }
         publisher.publish()
@@ -106,6 +111,8 @@ public class SessionRuntime private constructor(context: Context) {
     /** Called by the mic service for every recognizer result. */
     public fun onSpeechResult(text: String) {
         publisher.clearPartial()
+        // Echo guard: never obey her own TTS picked up by the mic.
+        if (SpeechPhrases.isEcho(text, lastSpoken)) return
         synchronized(lock) { core.onTranscript(text) }
         publisher.publish()
     }
@@ -142,6 +149,19 @@ public class SessionRuntime private constructor(context: Context) {
     public fun noteStatus(text: String) {
         synchronized(lock) { core.setStatus(text) }
         publisher.publish()
+    }
+
+    /** Cycle to the next installed English voice and preview it (P1 picker). */
+    public fun cycleVoice(): String {
+        val all = tts.englishVoices()
+        val female = all.filter { VoiceSelection.isFemaleNamed(it) }
+        val voices = female.ifEmpty { all }
+        if (voices.isEmpty()) return "No offline English voice found on this phone."
+        val current = voices.indexOfFirst { it.name == data.voiceName }
+        val next = voices[(current + 1) % voices.size]
+        data.voiceName = next.name
+        tts.speak("Hi, I'm Vaaniq.", data.language, next.name) {}
+        return "Voice: ${next.name}"
     }
 
     public fun say(text: String) {

@@ -185,6 +185,24 @@ internal fun HomeScreen(args: HomeArgs, actions: HomeActions) {
                                 confirmBeforeActions = runCatching {
                                     data.confirmBeforeActions
                                 }.getOrDefault(false),
+                                verbosity = runCatching { data.verbosity }
+                                    .getOrDefault("NORMAL"),
+                                accessibilityConsent = runCatching {
+                                    data.accessibilityConsent
+                                }.getOrDefault(false),
+                                allowWhatsApp = runCatching {
+                                    "com.whatsapp" in data.accessibilityAllowlist()
+                                }.getOrDefault(false),
+                                allowGmail = runCatching {
+                                    "com.google.android.gm" in data.accessibilityAllowlist()
+                                }.getOrDefault(false),
+                                allowInstagram = runCatching {
+                                    "com.instagram.android" in data.accessibilityAllowlist()
+                                }.getOrDefault(false),
+                                allowMaps = runCatching {
+                                    "com.google.android.apps.maps" in
+                                        data.accessibilityAllowlist()
+                                }.getOrDefault(false),
                             ),
                             actions = SettingsActions(
                                 onLanguage = { lang ->
@@ -200,6 +218,47 @@ internal fun HomeScreen(args: HomeArgs, actions: HomeActions) {
                                             "speak" -> data.speakReplies = value
                                             "motion" -> data.reduceMotion = value
                                             "confirm" -> data.confirmBeforeActions = value
+                                            "voice" -> runtime.cycleVoice()
+                                            "verbosity" -> data.verbosity = when (data.verbosity) {
+                                                "NORMAL" -> "MINIMAL"
+                                                "MINIMAL" -> "CHATTY"
+                                                else -> "NORMAL"
+                                            }
+                                            "accessibility" -> {
+                                                data.accessibilityConsent = value
+                                                if (value) {
+                                                    context.startActivity(
+                                                        android.content.Intent(
+                                                            android.provider.Settings
+                                                                .ACTION_ACCESSIBILITY_SETTINGS,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                            "assistantRole" -> {
+                                                val roles = context.getSystemService(
+                                                    android.app.role.RoleManager::class.java,
+                                                )
+                                                if (roles != null &&
+                                                    roles.isRoleAvailable(
+                                                        android.app.role.RoleManager.ROLE_ASSISTANT,
+                                                    ) && !roles.isRoleHeld(
+                                                        android.app.role.RoleManager.ROLE_ASSISTANT,
+                                                    )
+                                                ) {
+                                                    context.startActivity(
+                                                        roles.createRequestRoleIntent(
+                                                            android.app.role.RoleManager
+                                                                .ROLE_ASSISTANT,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                            else -> if (key.startsWith("allow:")) {
+                                                data.setAccessibilityAllowed(
+                                                    key.removePrefix("allow:"), value,
+                                                )
+                                            }
                                         }
                                     }
                                     // Core must see toggle changes immediately.
@@ -224,7 +283,7 @@ internal fun HomeScreen(args: HomeArgs, actions: HomeActions) {
 }
 
 private fun ruleKind(value: String): String = when {
-    value.trim().lowercase() in IntentRouter.KNOWN_APPS -> "open_app"
+    value.trim().isNotBlank() && !value.startsWith("https://") -> "open_app"
     value.startsWith("https://") -> "open_url"
     else -> "speak"
 }

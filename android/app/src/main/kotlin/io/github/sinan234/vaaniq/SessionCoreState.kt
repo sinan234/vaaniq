@@ -40,8 +40,8 @@ public abstract class SessionCoreState internal constructor(
     internal var ambiguousOptions: List<ContactOption> = emptyList()
     internal var ambiguousPending: Intent? = null
     internal var pendingSlot: Slot? = null
-    public var isSpeaking: Boolean = false
-        internal set
+    internal var speakingCount: Int = 0
+    public val isSpeaking: Boolean get() = speakingCount > 0
 
     /**
      * Monotonic turn token. Every new transcript, stop, and fatal error
@@ -54,6 +54,7 @@ public abstract class SessionCoreState internal constructor(
 
     /** Runtime hooks this to publish StateFlow + persist. */
     public var onChange: (() -> Unit)? = null
+    public var onAppChoice: ((String, String) -> Unit)? = null
 
     /** Diagnostics/message bookkeeping over this state; see [SessionCoreJournal]. */
     internal val journal: SessionCoreJournal = SessionCoreJournal(this)
@@ -106,7 +107,7 @@ public abstract class SessionCoreState internal constructor(
         generation += 1
         continuous = false
         clearPending()
-        isSpeaking = false
+        speakingCount = 0
         speaker.stop()
         state = SessionState.Idle
         status = reason
@@ -121,7 +122,7 @@ public abstract class SessionCoreState internal constructor(
             generation += 1
             continuous = false
             clearPending()
-            isSpeaking = false
+            speakingCount = 0
             speaker.stop()
             state = SessionState.Error(humanMessage)
         } else if (wantsListening()) {

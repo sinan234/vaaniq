@@ -130,7 +130,6 @@ public class IntentRouterTest {
     @Test
     public fun openUrlVariantsAndSafety() {
         val cases = mapOf(
-            "open youtube" to "https://www.youtube.com",
             "open youtube.com" to "https://youtube.com",
             "go to github.com" to "https://github.com",
             "open https://example.com/page" to "https://example.com/page",
@@ -142,6 +141,8 @@ public class IntentRouterTest {
             assertEquals(text, url, (route(text) as Intent.OpenUrl).url)
         }
         // Unsafe / non-web targets never become OpenUrl.
+        // Generic open-any-app (P2): app names are OpenApp, never OpenUrl.
+        assertEquals(Intent.OpenApp("youtube"), route("open youtube"))
         listOf("open javascript:alert(1)", "open file:///etc/passwd", "open whatsapp", "open settings")
             .forEach { assertTrue("$it -> ${route(it)}", route(it) !is Intent.OpenUrl) }
         assertTrue(!IntentRouter.isSafeHttps("http://example.com"))
