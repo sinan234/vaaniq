@@ -7,9 +7,42 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "io.github.sinan234.vaaniq"
-        minSdk = 29; targetSdk = 36; versionCode = 7; versionName = "0.7.0"
+        minSdk = 29; targetSdk = 36; versionCode = 8; versionName = "0.7.1"
     }
-    buildTypes { debug { enableUnitTestCoverage = true }; release { ndk { abiFilters += "arm64-v8a" }; isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
+    // Stable signing (2027-01-02): CI runners generate a fresh debug keystore
+    // per run, so each CI APK had a different certificate and Android refused
+    // update-installs ("App not installed", INSTALL_FAILED_UPDATE_INCOMPATIBLE).
+    // When VAANIQ_KEYSTORE_PATH is set (CI decodes it from the
+    // VAANIQ_KEYSTORE_BASE64 Actions secret), every build is signed with the
+    // same key and updates install in place. Without it, local builds keep
+    // the default debug key. The keystore itself is never committed.
+    signingConfigs {
+        create("stable") {
+            val keystorePath = System.getenv("VAANIQ_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("VAANIQ_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("VAANIQ_KEY_ALIAS") ?: "vaaniq"
+                keyPassword = System.getenv("VAANIQ_KEY_PASSWORD")
+                    ?: System.getenv("VAANIQ_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            enableUnitTestCoverage = true
+            if (!System.getenv("VAANIQ_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
+        }
+        release {
+            ndk { abiFilters += "arm64-v8a" }; isMinifyEnabled = true; isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (!System.getenv("VAANIQ_KEYSTORE_PATH").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
+        }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17); allWarningsAsErrors.set(true) } }
     buildFeatures { compose = true }
